@@ -1,0 +1,45 @@
+# Flutter / Dart 构建产物
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Windows 平台的生成文件（注意：只排除生成目录，windows/ 下的 CMake 与 runner 源码必须提交）
+windows/flutter/ephemeral/
+windows/flutter/generated_plugin_registrant.cc
+windows/flutter/generated_plugin_registrant.h
+windows/flutter/generated_plugins.cmake
+
+# 本机环境配置（内含本机 SDK 路径，不能提交）
+android/local.properties
+android/.gradle/
+android/app/.cxx/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+
+# 编译中间产物
+*.pdb
+*.ilk
+*.exp
+*.obj
+*.o
+*.lo
+*.slo
+*.dmp
+*.class
+*.pyc
+
+# 日志与崩溃转储
+*.log
+logs/
+
+# 系统文件
+.DS_Store
+Thumbs.db
+desktop.ini

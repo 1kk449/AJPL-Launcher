@@ -1,0 +1,118 @@
+{
+ "Sodium": {
+  "zh": "钠",
+  "id": "2785"
+ },
+ "Lithium": {
+  "zh": "锂",
+  "id": "2292"
+ },
+ "Mod Menu": {
+  "zh": "模组菜单",
+  "id": "1675"
+ },
+ "Entity Culling": {
+  "zh": "实体渲染机制优化",
+  "id": "3629"
+ },
+ "Create": {
+  "zh": "机械动力",
+  "id": "2021"
+ },
+ "Create Crafts & Additions": {
+  "zh": "[CC&A] 机械动力：创想附加",
+  "id": "3437"
+ },
+ "Sodium Extra": {
+  "zh": "钠 · 扩展",
+  "id": "3701"
+ },
+ "Immersive Engineering": {
+  "zh": "[IE] 沉浸工程",
+  "id": "463"
+ },
+ "Astral Sorcery": {
+  "zh": "[AS] 星辉魔法",
+  "id": "639"
+ },
+ "Blood Magic": {
+  "zh": "[BM] 血魔法",
+  "id": "219"
+ },
+ "Ars Nouveau": {
+  "zh": "新生魔艺",
+  "id": "3468"
+ },
+ "Occultism": {
+  "zh": "神秘学",
+  "id": "3986"
+ },
+ "Twilight Forest": {
+  "zh": "[TF] 暮色森林",
+  "id": "61"
+ },
+ "Croptopia": {
+  "zh": "作物盛景",
+  "id": "4225"
+ },
+ "Serene Seasons": {
+  "zh": "静谧四季",
+  "id": "1132"
+ },
+ "Bobby": {
+  "zh": "服务器区块缓存",
+  "id": "5291"
+ },
+ "Enhanced Block Entities": {
+  "zh": "[EBE] 方块实体优化",
+  "id": "3632"
+ },
+ "ModernFix": {
+  "zh": "现代化修复",
+  "id": "8714"
+ },
+ "Memory Leak Fix": {
+  "zh": "内存泄漏修复",
+  "id": "6593"
+ },
+ "Starlight": {
+  "zh": "星光",
+  "id": "3303"
+ },
+ "No Chat Reports": {
+  "zh": "[NCR] 禁用聊天举报",
+  "id": "6756"
+ },
+ "AppleSkin": {
+  "zh": "苹果皮",
+  "id": "744"
+ },
+ "Mouse Tweaks": {
+  "zh": "鼠标手势",
+  "id": "1162"
+ },
+ "Indium": {
+  "zh": "铟",
+  "id": "3413"
+ },
+ "Krypton": {
+  "zh": "氪",
+  "id": "3399"
+ },
+ "C2ME": {
+  "zh": "[C2ME] C^2M 引擎",
+  "id": "3511"
+ },
+ "Jade": {
+  "zh": "玉",
+  "id": "3482"
+ },
+ "JourneyMap": {
+  "zh": "[JM] 旅行地图",
+  "id": "198"
+ },
+ "Roughly Enough Items": {
+  "zh": "[REI] REI物品管理器",
+  "id": "1674"
+ }
+}

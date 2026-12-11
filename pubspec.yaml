@@ -1,0 +1,30 @@
+name: ajpl_launcher
+description: "Amethyst Java Portable Launcher (AJPL) - A modern dark amethyst themed Minecraft Java Edition launcher UI inspired by FCL."
+publish_to: "none"
+version: 0.1.0
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.6
+  provider: ^6.1.2
+  shared_preferences: ^2.2.3
+  google_fonts: ^6.2.1
+  file_picker: ^8.1.0
+  path_provider_foundation: 2.3.2
+  url_launcher: ^6.3.3
+  ffi: ^2.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/data/mod_names_zh.json
+  # 等宽文本（路径、UUID、日志）使用系统 Consolas，不再打包字体文件
