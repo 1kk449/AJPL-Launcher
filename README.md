@@ -3,7 +3,6 @@
 一款 Windows 平台的 Minecraft: Java Edition 启动器，用 Flutter 写界面，深色紫水晶（Amethyst）主题。
 交互习惯参考了 PCL2 与 FCL，界面与代码为本项目独立实现。
 
-## ![首页](docs/screenshots/ui_home.png)
 
 ## 功能
 
