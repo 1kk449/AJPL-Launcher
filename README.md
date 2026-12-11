@@ -25,26 +25,6 @@
 - 设置：JVM 内存（按物理内存自动推荐）、下载源（官方 / 镜像 / 自动）、窗口置顶、启动时最小化
 - 日志页与崩溃捕获
 
-## 构建
-
-需要 Flutter SDK（本项目在 `3.47-candidate` 上开发，Dart `>=3.3.0`）。
-
-```bash
-flutter pub get
-build_win.bat
-```
-
-`build_win.bat` 做的事：
-
-```bat
-flutter analyze --no-pub lib
-flutter build windows --release --no-tree-shake-icons
-```
-
-**为什么关掉图标裁剪**：当前 SDK 的 `--tree-shake-icons` 会误裁新引入的 Material 图标（表现为搜索、图钉等图标全部空白）。关闭后图标正常，代价是字体体积约多 0.5 MB。
-
-产物在 `build\windows\x64\runner\Release`。
-
 ## 目录
 
 ```
