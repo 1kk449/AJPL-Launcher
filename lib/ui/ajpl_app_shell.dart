@@ -9,7 +9,9 @@ import '../data/services/crash_guard.dart';
 import '../data/services/instance_store.dart';
 import '../data/services/settings_store.dart';
 import '../data/services/shell_tabs.dart';
+import '../data/services/update_service.dart';
 import 'dialogs/crash_report_dialog.dart';
+import 'dialogs/update_dialog.dart';
 import 'pages/download_page.dart';
 import 'pages/home_page.dart';
 import 'pages/library_page.dart';
@@ -42,6 +44,27 @@ class _AjplAppShellState extends State<AjplAppShell> {
  );
  }
  });
+ _checkUpdateSilently();
+ }
+
+ /// 启动时后台静默检查更新：有新版才弹窗，失败不打扰用户。
+ Future<void> _checkUpdateSilently() async {
+ // 延后几秒，避免和首屏渲染、崩溃提示抢焦点
+ await Future<void>.delayed(const Duration(seconds: 3));
+ if (!mounted) return;
+
+ final service = UpdateService();
+ try {
+ final release = await service.checkForUpdate();
+ if (release == null || !mounted) return;
+ await showUpdateDialog(context, release);
+ } on UpdateCheckException {
+ // 静默检查不提示失败
+ } catch (_) {
+ // 同上
+ } finally {
+ service.dispose();
+ }
  }
 
  static const _pages = <Widget>[

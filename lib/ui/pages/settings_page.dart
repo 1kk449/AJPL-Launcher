@@ -8,7 +8,9 @@ import '../../core/ajpl_colors.dart';
 import '../../core/ajpl_theme.dart';
 import '../../data/services/log_store.dart';
 import '../../data/services/settings_store.dart';
+import '../../data/services/update_service.dart';
 import '../../data/services/window_service.dart';
+import '../dialogs/update_dialog.dart';
 import '../widgets/setting_group_card.dart';
 import 'game_manage_page.dart';
 import 'java_manage_page.dart';
@@ -42,6 +44,7 @@ class SettingsPage extends StatelessWidget {
  const _MemoryMonitor(),
  _DownloadGroup(settings: s),
  _ResourceGroup(settings: s),
+ const _UpdateGroup(),
  const SizedBox(height: 8),
  const _DangerZoneTile(),
  ],
@@ -595,8 +598,122 @@ class _ResourceGroup extends StatelessWidget {
  }
 }
 
+/// 更新检查设置：测试版开关 + 手动检查。
+class _UpdateGroup extends StatefulWidget {
+  const _UpdateGroup();
+
+  @override
+  State<_UpdateGroup> createState() => _UpdateGroupState();
+}
+
+class _UpdateGroupState extends State<_UpdateGroup> {
+  final UpdateService _service = UpdateService();
+
+  bool _betaEnabled = false;
+  bool _checking = false;
+  String _localVersion = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadState();
+  }
+
+  @override
+  void dispose() {
+    _service.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadState() async {
+    final beta = await _service.isBetaEnabled();
+    final version = await _service.localVersion();
+    if (!mounted) return;
+    setState(() {
+      _betaEnabled = beta;
+      _localVersion = version;
+    });
+  }
+
+  Future<void> _toggleBeta(bool value) async {
+    setState(() => _betaEnabled = value);
+    await _service.setBetaEnabled(value);
+  }
+
+  Future<void> _checkManually() async {
+    if (_checking) return;
+    setState(() => _checking = true);
+
+    try {
+      final release = await _service.checkForUpdate();
+      if (!mounted) return;
+
+      if (release == null) {
+        final version = _localVersion.isEmpty ? '未知' : 'v$_localVersion';
+        await showUpdateMessageDialog(
+          context,
+          title: '已是最新版本',
+          message: '当前版本 $version，没有发现可用的更新。',
+          icon: Icons.verified_rounded,
+          color: AjplColors.statusOk,
+        );
+      } else {
+        await showUpdateDialog(context, release);
+      }
+    } on UpdateCheckException catch (e) {
+      if (!mounted) return;
+      await showUpdateMessageDialog(
+        context,
+        title: '检查更新失败',
+        message: e.message,
+        icon: Icons.wifi_off_rounded,
+        color: AjplColors.statusError,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      await showUpdateMessageDialog(
+        context,
+        title: '检查更新失败',
+        message: '$e',
+        icon: Icons.wifi_off_rounded,
+        color: AjplColors.statusError,
+      );
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingGroupCard(
+      title: '更新',
+      icon: Icons.system_update_rounded,
+      children: [
+        SettingToggleRow(
+          label: '接收测试版更新',
+          icon: Icons.science_rounded,
+          subtitle: '开启后会检测 -beta 预发布版本',
+          value: _betaEnabled,
+          onChanged: _toggleBeta,
+        ),
+        const Divider(height: 1, color: AjplColors.divider, indent: 14, endIndent: 14),
+        SettingRow(
+          label: '手动检查更新',
+          icon: Icons.refresh_rounded,
+          value: _checking
+              ? '检查中…'
+              : (_localVersion.isEmpty ? '—' : 'v$_localVersion'),
+          valueColor:
+              _checking ? AjplColors.amethystBright : AjplColors.textMuted,
+          onTap: _checking ? null : _checkManually,
+        ),
+      ],
+    );
+  }
+}
+
 class _DangerZoneTile extends StatelessWidget {
- const _DangerZoneTile();
+  const _DangerZoneTile();
  @override
  Widget build(BuildContext context) {
  return Container(

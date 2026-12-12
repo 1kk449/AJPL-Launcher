@@ -1,7 +1,7 @@
 name: ajpl_launcher
 description: "Amethyst Java Portable Launcher (AJPL) - A modern dark amethyst themed Minecraft Java Edition launcher UI inspired by FCL."
 publish_to: "none"
-version: 0.1.0
+version: 1.0.2-beta
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -17,6 +17,9 @@ dependencies:
   path_provider_foundation: 2.3.2
   url_launcher: ^6.3.3
   ffi: ^2.1.0
+  # 更新检查：GitHub Releases
+  http: ^1.2.2
+  package_info_plus: ^8.1.0
 
 dev_dependencies:
   flutter_test:
