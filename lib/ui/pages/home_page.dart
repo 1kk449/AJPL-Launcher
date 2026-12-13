@@ -2,9 +2,11 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/ajpl_colors.dart';
 import '../../core/ajpl_theme.dart';
+import '../../core/app_changelog.dart';
 import '../../data/models/account.dart';
 import '../../data/models/mc_instance.dart';
 import '../../data/services/account_store.dart';
@@ -28,8 +30,10 @@ class HomePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final instanceStore = context.watch<InstanceStore>();
-    final instances = instanceStore.instances;
     final selected = instanceStore.selected;
+    // 主页启动固定使用版本库里钉选的版本；没有固定再退回当前选中
+    final pinned = instanceStore.pinned;
+    final launchInstance = pinned ?? selected;
     final launcher = context.read<LauncherService>();
     final log = context.read<LogStore>();
 
@@ -45,26 +49,23 @@ class HomePage extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(
+                    const Expanded(
                       flex: 2,
-                      child: _VersionListPlaceholder(
-                        instance: selected,
-                        pinned: instanceStore.pinned,
-                        count: instances.length,
-                      ),
+                      child: _HomeChangelog(),
                     ),
                     const SizedBox(width: 16),
                     Expanded(
                       flex: 1,
                       child: _LaunchPanel(
-                        instance: selected,
-                        onLaunch: selected == null
+                        instance: launchInstance,
+                        pinned: pinned != null,
+                        onLaunch: launchInstance == null
                             ? null
                             : (account) => _launch(
                                   context,
                                   launcher,
                                   log,
-                                  selected,
+                                  launchInstance,
                                   account,
                                 ),
                       ),
@@ -158,7 +159,7 @@ class _AjplHeader extends StatelessWidget {
             ),
           ),
           IconButton(
-            onPressed: () => Scaffold.of(context).openDrawer(),
+            onPressed: () => Scaffold.of(context).openEndDrawer(),
             icon: const Icon(Icons.menu_rounded, color: AjplColors.lavender),
           ),
           IconButton(
@@ -174,21 +175,17 @@ class _AjplHeader extends StatelessWidget {
 
 // ------------------------------------------------------------ 左侧：版本列表
 
-class _VersionListPlaceholder extends StatelessWidget {
-  const _VersionListPlaceholder({
-    required this.instance,
-    required this.pinned,
-    required this.count,
-  });
+// ------------------------------------------------------------ 左侧：更新日志
 
-  final McInstance? instance;
-  final McInstance? pinned;
-  final int count;
+/// 首页左侧大块：展示各版本更新内容，并给出官网入口。
+class _HomeChangelog extends StatelessWidget {
+  const _HomeChangelog();
 
   @override
   Widget build(BuildContext context) {
-    final card = Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+    final latest = appChangelog.first;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
       decoration: BoxDecoration(
         color: AjplColors.bgCard.withOpacity(0.35),
         borderRadius: BorderRadius.circular(18),
@@ -198,9 +195,16 @@ class _VersionListPlaceholder extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
+              const Icon(
+                Icons.auto_awesome_rounded,
+                size: 15,
+                color: AjplColors.amethystBright,
+              ),
+              const SizedBox(width: 7),
               const Text(
-                '版本列表',
+                '更新日志',
                 style: TextStyle(
                   color: AjplColors.textSecondary,
                   fontSize: 12,
@@ -209,141 +213,275 @@ class _VersionListPlaceholder extends StatelessWidget {
                   fontFamily: AjplTheme.brandFamily,
                 ),
               ),
+              const SizedBox(width: 8),
+              _VersionBadge(version: latest.version),
               const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: AjplColors.amethyst.withOpacity(0.14),
-                  borderRadius: BorderRadius.circular(6),
-                  border:
-                      Border.all(color: AjplColors.amethyst.withOpacity(0.35)),
-                ),
-                child: Text(
-                  pinned == null ? '待开发' : '已固定',
-                  style: const TextStyle(
-                    color: AjplColors.amethystBright,
-                    fontSize: 10,
-                    letterSpacing: 0.5,
-                  ),
+              Text(
+                latest.date,
+                style: const TextStyle(
+                  color: AjplColors.textMuted,
+                  fontSize: 10.5,
+                  letterSpacing: 0.4,
                 ),
               ),
             ],
           ),
           const SizedBox(height: 12),
+          // 条目多时可以滚动，不会把官网按钮挤出卡片
           Expanded(
-            child: CustomPaint(
-              painter: _DashedBorderPainter(
-                color: AjplColors.borderStrong,
-                radius: 14,
-              ),
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      pinned == null
-                          ? Icons.view_list_rounded
-                          : Icons.push_pin_rounded,
-                      size: 34,
-                      color: pinned == null
-                          ? AjplColors.textMuted.withOpacity(0.7)
-                          : AjplColors.amethystBright,
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      pinned?.name ?? '版本列表',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: pinned == null
-                            ? AjplColors.textSecondary
-                            : AjplColors.textPrimary,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      pinned == null ? '待开发 · 可在版本库点图钉固定' : '已固定到主页',
-                      style: const TextStyle(
-                        color: AjplColors.textMuted,
-                        fontSize: 11,
-                        letterSpacing: 0.6,
-                      ),
-                    ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.only(right: 2),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var i = 0; i < appChangelog.length; i++) ...[
+                    if (i > 0) const _ChangelogDivider(),
+                    _ChangelogSection(entry: appChangelog[i]),
                   ],
-                ),
+                ],
               ),
             ),
           ),
-          const SizedBox(height: 10),
-          Text(
-            instance == null
-                ? '当前未选择版本 · 共 $count 个实例'
-                : '当前版本：${instance!.name} · 共 $count 个实例',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: AjplColors.textMuted, fontSize: 11),
-          ),
+          const SizedBox(height: 12),
+          const _OfficialSiteButton(),
         ],
-      ),
-    );
-
-    if (pinned == null) return card;
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        onTap: () => context.read<InstanceStore>().select(pinned!),
-        borderRadius: BorderRadius.circular(18),
-        child: card,
       ),
     );
   }
 }
 
-class _DashedBorderPainter extends CustomPainter {
-  _DashedBorderPainter({required this.color, required this.radius});
+/// 版本号徽标，例如 v1.0.3-beta
+class _VersionBadge extends StatelessWidget {
+  const _VersionBadge({required this.version});
 
-  final Color color;
-  final double radius;
+  final String version;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-    final rrect = RRect.fromRectAndRadius(
-      Offset.zero & size,
-      Radius.circular(radius),
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+      decoration: BoxDecoration(
+        color: AjplColors.amethyst.withOpacity(0.14),
+        borderRadius: BorderRadius.circular(5),
+        border: Border.all(color: AjplColors.amethyst.withOpacity(0.4)),
+      ),
+      child: Text(
+        'v$version',
+        style: const TextStyle(
+          color: AjplColors.amethystBright,
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.3,
+        ),
+      ),
     );
-    final path = Path()..addRRect(rrect);
-    const dash = 6.0;
-    const gap = 5.0;
-    for (final metric in path.computeMetrics()) {
-      var distance = 0.0;
-      while (distance < metric.length) {
-        canvas.drawPath(
-          metric.extractPath(distance, distance + dash),
-          paint,
+  }
+}
+
+/// 单个版本的条目块
+class _ChangelogSection extends StatelessWidget {
+  const _ChangelogSection({required this.entry});
+
+  final ChangelogEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final isLatest = identical(entry, appChangelog.first);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // 非最新版本用一行灰字标出，避免视觉上抢戏
+        if (!isLatest)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 7),
+            child: Row(
+              children: [
+                Text(
+                  'v${entry.version}',
+                  style: const TextStyle(
+                    color: AjplColors.textMuted,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.3,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  entry.date,
+                  style: TextStyle(
+                    color: AjplColors.textMuted.withOpacity(0.7),
+                    fontSize: 9.5,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        for (final item in entry.items) _ChangelogLine(text: item),
+      ],
+    );
+  }
+}
+
+class _ChangelogLine extends StatelessWidget {
+  const _ChangelogLine({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 7),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // 硬边小方块，和整体几何风格一致
+          Container(
+            width: 4,
+            height: 4,
+            margin: const EdgeInsets.only(top: 6.5, right: 9),
+            decoration: BoxDecoration(
+              color: AjplColors.amethyst.withOpacity(0.85),
+              borderRadius: BorderRadius.circular(1),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(
+                color: AjplColors.textSecondary,
+                fontSize: 11.5,
+                height: 1.55,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ChangelogDivider extends StatelessWidget {
+  const _ChangelogDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 3, bottom: 11),
+      child: Row(
+        children: [
+          Expanded(child: Container(height: 1, color: AjplColors.divider)),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 8),
+            child: Text(
+              '更早',
+              style: TextStyle(color: AjplColors.textMuted, fontSize: 9),
+            ),
+          ),
+          Expanded(child: Container(height: 1, color: AjplColors.divider)),
+        ],
+      ),
+    );
+  }
+}
+
+/// 「前往官网」按钮，外部浏览器打开 ajpl.ccwu.cc
+class _OfficialSiteButton extends StatelessWidget {
+  const _OfficialSiteButton();
+
+  Future<void> _open(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final ok = await launchUrl(
+        Uri.parse(officialSite),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!ok) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('无法打开浏览器，请手动访问 $officialSite'),
+            backgroundColor: AjplColors.amethystDeep,
+          ),
         );
-        distance += dash + gap;
       }
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('无法打开浏览器，请手动访问 $officialSite'),
+          backgroundColor: AjplColors.statusError,
+        ),
+      );
     }
   }
 
   @override
-  bool shouldRepaint(covariant _DashedBorderPainter oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.radius != radius;
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 40,
+      width: double.infinity,
+      child: Material(
+        color: AjplColors.amethyst.withOpacity(0.14),
+        borderRadius: BorderRadius.circular(10),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _open(context),
+          hoverColor: AjplColors.amethyst.withOpacity(0.10),
+          splashColor: AjplColors.amethyst.withOpacity(0.20),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.public_rounded,
+                  size: 15,
+                  color: AjplColors.amethystBright,
+                ),
+                const SizedBox(width: 7),
+                const Text(
+                  '前往官网',
+                  style: TextStyle(
+                    color: AjplColors.amethystBright,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.6,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    officialSite.replaceFirst('https://', ''),
+                    style: TextStyle(
+                      color: AjplColors.textMuted.withOpacity(0.9),
+                      fontSize: 10.5,
+                    ),
+                  ),
+                ),
+                const Icon(
+                  Icons.arrow_forward_rounded,
+                  size: 14,
+                  color: AjplColors.amethystBright,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 // ------------------------------------------------------ 右侧：PCL 风格启动面板
 
 class _LaunchPanel extends StatefulWidget {
-  const _LaunchPanel({required this.instance, required this.onLaunch});
+  const _LaunchPanel({
+    required this.instance,
+    required this.pinned,
+    required this.onLaunch,
+  });
 
   final McInstance? instance;
+
+  /// 当前启动的版本来自版本库钉选
+  final bool pinned;
 
   /// 为 null 表示没有可启动的版本
   final Future<void> Function(Account account)? onLaunch;
@@ -453,6 +591,31 @@ class _LaunchPanelState extends State<_LaunchPanel> {
             emptyHint: _tab == AccountType.offline ? '未创建离线账号' : '未登录正版账号',
           ),
           const Spacer(),
+          // 启动版本来自版本库钉选时给个明示，避免用户疑惑选的不是当前实例
+          if (widget.pinned && widget.instance != null) ...[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(
+                  Icons.push_pin_rounded,
+                  size: 11,
+                  color: AjplColors.amethystBright,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  '版本库已固定 · ${widget.instance!.name}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: AjplColors.amethystBright.withOpacity(0.85),
+                    fontSize: 10,
+                    letterSpacing: 0.3,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+          ],
           _LaunchButton(
             instance: widget.instance,
             enabled: widget.onLaunch != null && current != null,

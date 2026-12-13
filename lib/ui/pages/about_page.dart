@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/ajpl_colors.dart';
 import '../../core/ajpl_theme.dart';
+import '../../core/app_changelog.dart';
 import '../widgets/amethyst_logo.dart';
 class AboutPage extends StatelessWidget {
  const AboutPage({super.key});
@@ -56,18 +58,38 @@ class AboutPage extends StatelessWidget {
  ),
  const SizedBox(height: 8),
  const Text(
- 'v0.1.0',
+ 'v1.0.3-beta',
  style: TextStyle(color: AjplColors.textMuted, fontSize: 11),
  ),
  const SizedBox(height: 32),
  const Padding(
  padding: EdgeInsets.symmetric(horizontal: 28),
  child: Text(
- '一个简单的 Minecraft Java 启动器 UI 框架.\n'
- '当前阶段聚焦 UI 还原与离线登录, 微软 OAuth 后续接入.\n'
- '紫水晶主题, 现代深色科技风, 扁平化圆角卡片.',
+ '一个专注于 Minecraft Java 版的轻量启动器.\n'
+ '版本管理、Modrinth 资源下载、微软正版与离线登录.\n'
+ '紫水晶主题, 硬边几何, 原生 Windows 体验.',
  textAlign: TextAlign.center,
  style: TextStyle(color: AjplColors.textSecondary, fontSize: 12, height: 1.6),
+ ),
+ ),
+ const SizedBox(height: 14),
+ TextButton(
+ onPressed: () async {
+ try {
+ await launchUrl(
+ Uri.parse(officialSite),
+ mode: LaunchMode.externalApplication,
+ );
+ } catch (_) {
+ // 打不开浏览器时静默处理，不打断关于页
+ }
+ },
+ style: TextButton.styleFrom(
+ foregroundColor: AjplColors.amethystBright,
+ ),
+ child: const Text(
+ '官网 $officialSite',
+ style: TextStyle(fontSize: 11, letterSpacing: 0.3),
  ),
  ),
  const Spacer(),

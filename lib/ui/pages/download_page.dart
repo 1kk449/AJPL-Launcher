@@ -10,18 +10,19 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/ajpl_colors.dart';
 import '../../core/ajpl_theme.dart';
+import '../../core/download_categories.dart';
 import '../../data/models/mc_instance.dart';
+import '../../data/services/download_tabs.dart';
 import '../../data/services/instance_store.dart';
 import '../../data/services/instance_paths.dart';
 import '../../data/services/mc_version.dart';
 import '../../data/services/mcmod_service.dart';
 import '../../data/services/modrinth_service.dart';
 import '../../data/services/settings_store.dart';
-import '../widgets/amethyst_logo.dart';
 import '../widgets/vanilla_panel.dart';
 
 /// 下载中心：基于 Modrinth，支持 Mod / 整合包 / 数据包 / 资源包 / 光影包。
-/// 原版游戏下载按需求暂不接入。
+/// 分类切换由右侧导航栏的「下载」子项驱动，页面内不再单独放一列分类栏。
 class DownloadPage extends StatefulWidget {
   const DownloadPage({super.key});
 
@@ -29,26 +30,8 @@ class DownloadPage extends StatefulWidget {
   State<DownloadPage> createState() => _DownloadPageState();
 }
 
-class _NavItem {
-  const _NavItem(this.label, this.icon, this.type);
-  final String label;
-  final IconData icon;
-
-  /// null 表示未接入（原版游戏）
-  final String? type;
-}
-
 class _DownloadPageState extends State<DownloadPage> {
   static const int _limit = 20;
-
-  static const List<_NavItem> _navItems = <_NavItem>[
-    _NavItem('原版游戏', Icons.videogame_asset_rounded, 'vanilla'),
-    _NavItem('Mod', Icons.extension_rounded, 'mod'),
-    _NavItem('整合包', Icons.inventory_2_rounded, 'modpack'),
-    _NavItem('数据包', Icons.data_object_rounded, 'datapack'),
-    _NavItem('资源包', Icons.image_rounded, 'resourcepack'),
-    _NavItem('光影包', Icons.wb_sunny_rounded, 'shaderpack'),
-  ];
 
   static const List<String> _loaders = <String>['fabric', 'forge', 'neoforge', 'quilt'];
 
@@ -61,6 +44,9 @@ class _DownloadPageState extends State<DownloadPage> {
   final TextEditingController _queryCtrl = TextEditingController();
 
   String _type = 'mod';
+
+  /// 分类状态放在 [DownloadTabs] 里，这里只做本地镜像用来触发请求
+  DownloadTabs? _downloadTabs;
   String? _gameVersion;
   String? _loader;
   String _sort = 'relevance';
@@ -82,13 +68,32 @@ class _DownloadPageState extends State<DownloadPage> {
   @override
   void initState() {
     super.initState();
+    // 右侧导航栏已经可能先选好了分类，进来要沿用
+    _downloadTabs = context.read<DownloadTabs>();
+    _type = _downloadTabs!.type;
+    _downloadTabs!.addListener(_onDownloadTabsChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) => _search());
   }
 
   @override
   void dispose() {
+    _downloadTabs?.removeListener(_onDownloadTabsChanged);
     _queryCtrl.dispose();
     super.dispose();
+  }
+
+  /// 导航栏点了别的分类：同步本地状态并按需重新检索
+  void _onDownloadTabsChanged() {
+    final next = _downloadTabs?.type;
+    if (next == null || next == _type) return;
+    setState(() {
+      _type = next;
+      _offset = 0;
+      if (next != 'mod' && next != 'modpack') _loader = null;
+    });
+    // 原版游戏走 Mojang 清单，不查 Modrinth
+    if (next == 'vanilla') return;
+    _search();
   }
 
   String get _mcDirPath {
@@ -198,18 +203,6 @@ class _DownloadPageState extends State<DownloadPage> {
     }
   }
 
-  void _switchType(String type) {
-    if (_type == type) return;
-    setState(() {
-      _type = type;
-      _offset = 0;
-      if (type != 'mod' && type != 'modpack') _loader = null;
-    });
-    // 原版游戏走 Mojang 清单，不查 Modrinth
-    if (type == 'vanilla') return;
-    _search();
-  }
-
   void _reset() {
     _queryCtrl.clear();
     setState(() {
@@ -236,77 +229,33 @@ class _DownloadPageState extends State<DownloadPage> {
 
     return Scaffold(
       backgroundColor: AjplColors.bgDeep,
-      body: Row(
-        children: [
-          _buildNav(),
-          Container(width: 1, color: AjplColors.divider),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: _type == 'vanilla'
-                    ? <Widget>[
-                        Expanded(
-                          child: VanillaPanel(
-                            onInstalled: () => setState(() {}),
-                          ),
-                        ),
-                      ]
-                    : <Widget>[
-                        _buildHeader(),
-                        const SizedBox(height: 14),
-                        _buildSearchCard(gameVersions),
-                        const SizedBox(height: 12),
-                        Expanded(child: _buildResults()),
-                        _buildPager(),
-                      ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildNav() {
-    return SizedBox(
-      width: 188,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(12, 18, 12, 12),
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(left: 10, bottom: 12),
-            child: Row(
-              children: [
-                const AmethystLogo(size: 20),
-                const SizedBox(width: 8),
-                Text(
-                  '下载中心',
-                  style: TextStyle(
-                    color: AjplColors.textPrimary.withOpacity(0.9),
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    fontFamily: AjplTheme.brandFamily,
-                    letterSpacing: 1,
+      body: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: _type == 'vanilla'
+              ? <Widget>[
+                  Expanded(
+                    child: VanillaPanel(
+                      onInstalled: () => setState(() {}),
+                    ),
                   ),
-                ),
-              ],
-            ),
-          ),
-          for (final item in _navItems)
-            _NavTile(
-              item: item,
-              selected: item.type == _type,
-              onTap: () => _switchType(item.type!),
-            ),
-        ],
+                ]
+              : <Widget>[
+                  _buildHeader(),
+                  const SizedBox(height: 14),
+                  _buildSearchCard(gameVersions),
+                  const SizedBox(height: 12),
+                  Expanded(child: _buildResults()),
+                  _buildPager(),
+                ],
+        ),
       ),
     );
   }
 
   Widget _buildHeader() {
-    final label = _navItems.firstWhere((e) => e.type == _type).label;
+    final label = downloadCategoryLabel(_type);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
@@ -539,7 +488,7 @@ class _DownloadPageState extends State<DownloadPage> {
         project: project,
         loader: _loaderFacet,
         type: _type,
-        typeLabel: _navItems.firstWhere((e) => e.type == _type).label,
+        typeLabel: downloadCategoryLabel(_type),
         instances: instances,
         initialTarget: context.read<InstanceStore>().selected,
         mcDir: _mcDirPath,
@@ -594,7 +543,7 @@ class _DownloadPageState extends State<DownloadPage> {
       return;
     }
     final mcDir = _mcDirPath;
-    final label = _navItems.firstWhere((e) => e.type == _type).label;
+    final label = downloadCategoryLabel(_type);
 
     // 数据包：必须指定存档，不走"选择游戏"流程
     if (_type == 'datapack') {
@@ -989,67 +938,6 @@ class _DownloadPageState extends State<DownloadPage> {
 
 TextStyle get _labelStyle =>
     const TextStyle(color: AjplColors.textSecondary, fontSize: 12);
-
-class _NavTile extends StatelessWidget {
-  const _NavTile({required this.item, required this.selected, required this.onTap});
-
-  final _NavItem item;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final muted = item.type == null;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 2),
-      child: Material(
-        color: selected ? AjplColors.amethyst.withOpacity(0.14) : Colors.transparent,
-        borderRadius: BorderRadius.circular(8),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(8),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-            child: Row(
-              children: [
-                Icon(
-                  item.icon,
-                  size: 17,
-                  color: selected
-                      ? AjplColors.amethystBright
-                      : (muted ? AjplColors.textMuted : AjplColors.lavender),
-                ),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: Text(
-                    item.label,
-                    style: TextStyle(
-                      color: selected
-                          ? AjplColors.amethystBright
-                          : (muted ? AjplColors.textMuted : AjplColors.textSecondary),
-                      fontSize: 12.5,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    ),
-                  ),
-                ),
-                if (muted)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                    decoration: BoxDecoration(
-                      color: AjplColors.statusWarn.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: const Text('待开发',
-                        style: TextStyle(color: AjplColors.statusWarn, fontSize: 8.5)),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 class _ResultTile extends StatefulWidget {
   const _ResultTile({required this.project, this.zhName, required this.onTap});

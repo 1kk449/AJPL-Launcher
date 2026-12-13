@@ -4,10 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/ajpl_colors.dart';
-import '../data/services/account_store.dart';
 import '../data/services/crash_guard.dart';
+import '../data/services/download_tabs.dart';
 import '../data/services/instance_store.dart';
 import '../data/services/settings_store.dart';
+import '../data/services/settings_tabs.dart';
 import '../data/services/shell_tabs.dart';
 import '../data/services/update_service.dart';
 import 'dialogs/crash_report_dialog.dart';
@@ -17,8 +18,8 @@ import 'pages/home_page.dart';
 import 'pages/library_page.dart';
 import 'pages/log_page.dart';
 import 'pages/settings_page.dart';
-import 'widgets/ajpl_bottom_nav.dart';
 import 'widgets/ajpl_drawer.dart';
+import 'widgets/ajpl_side_nav.dart';
 class AjplAppShell extends StatefulWidget {
  const AjplAppShell({super.key, this.lastCrashReport});
  final CrashReport? lastCrashReport;
@@ -27,9 +28,29 @@ class AjplAppShell extends StatefulWidget {
  State<AjplAppShell> createState() => _AjplAppShellState();
 }
 
-class _AjplAppShellState extends State<AjplAppShell> {
+class _AjplAppShellState extends State<AjplAppShell> with SingleTickerProviderStateMixin {
  String? _scannedDir;
  bool _crashDialogShown = false;
+
+ /// 用来从右侧导航栏「账户」按钮打开 endDrawer
+ final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+
+ /// 页面切换过渡：新页淡入 + 轻微上移，IndexedStack 仍然保留各页状态。
+ late final AnimationController _pageAnim = AnimationController(
+ vsync: this,
+ duration: const Duration(milliseconds: 220),
+ value: 1,
+ );
+ late final Animation<double> _pageFade = Tween<double>(begin: 0.15, end: 1).animate(
+ CurvedAnimation(parent: _pageAnim, curve: Curves.easeOut),
+ );
+ late final Animation<Offset> _pageSlide = Tween<Offset>(
+ begin: const Offset(0, 0.012),
+ end: Offset.zero,
+ ).animate(CurvedAnimation(parent: _pageAnim, curve: Curves.easeOutCubic));
+
+ /// 监听 ShellTabs，切换下标时播一次过渡
+ ShellTabs? _tabs;
 
  @override
  void initState() {
@@ -45,6 +66,29 @@ class _AjplAppShellState extends State<AjplAppShell> {
  }
  });
  _checkUpdateSilently();
+ }
+
+ @override
+ void didChangeDependencies() {
+ super.didChangeDependencies();
+ final tabs = context.read<ShellTabs>();
+ if (!identical(tabs, _tabs)) {
+ _tabs?.removeListener(_onTabChanged);
+ _tabs = tabs;
+ _tabs!.addListener(_onTabChanged);
+ }
+ }
+
+ void _onTabChanged() {
+ if (!mounted) return;
+ _pageAnim.forward(from: 0);
+ }
+
+ @override
+ void dispose() {
+ _tabs?.removeListener(_onTabChanged);
+ _pageAnim.dispose();
+ super.dispose();
  }
 
  /// 启动时后台静默检查更新：有新版才弹窗，失败不打扰用户。
@@ -79,6 +123,8 @@ class _AjplAppShellState extends State<AjplAppShell> {
  Widget build(BuildContext context) {
  final settings = context.watch<LauncherSettings>();
  final tabs = context.watch<ShellTabs>();
+ final downloadTabs = context.watch<DownloadTabs>();
+ final settingsTabs = context.watch<SettingsTabs>();
  final instanceStore = context.read<InstanceStore>();
 
  // 目录一改就重扫：不再依赖各个页面自己记得刷新
@@ -91,18 +137,49 @@ class _AjplAppShellState extends State<AjplAppShell> {
  }
 
  return Scaffold(
+ key: _scaffoldKey,
  backgroundColor: AjplColors.bgDeep,
- drawer: const AjplDrawer(),
- drawerEnableOpenDragGesture: true,
- body: IndexedStack(
+ // 导航栏挪到了右边，账号面板也跟着从右侧滑出
+ endDrawer: const AjplDrawer(),
+ endDrawerEnableOpenDragGesture: true,
+ body: Row(
+ crossAxisAlignment: CrossAxisAlignment.stretch,
+ children: [
+ Expanded(
+ child: FadeTransition(
+ opacity: _pageFade,
+ child: SlideTransition(
+ position: _pageSlide,
+ child: IndexedStack(
  index: tabs.index,
  children: _pages,
  ),
- bottomNavigationBar: AjplBottomNav(
+ ),
+ ),
+ ),
+ AjplSideNav(
  currentIndex: tabs.index,
  onTap: tabs.go,
+ downloadType: downloadTabs.type,
+ onSelectDownloadType: (type) {
+ downloadTabs.go(type);
+ tabs.go(ShellTabs.download);
+ },
+ settingsSection: settingsTabs.section,
+ onSelectSettingsSection: (section) {
+ settingsTabs.go(section);
+ tabs.go(ShellTabs.settings);
+ },
+ onOpenAccount: _openAccountDrawer,
+ ),
+ ],
  ),
  );
+ }
+
+ /// 打开右侧账号面板
+ void _openAccountDrawer() {
+ _scaffoldKey.currentState?.openEndDrawer();
  }
 
  String _resolveDir(LauncherSettings settings) {

@@ -6,8 +6,10 @@ import 'package:provider/provider.dart';
 
 import '../../core/ajpl_colors.dart';
 import '../../core/ajpl_theme.dart';
+import '../../core/settings_sections.dart';
 import '../../data/services/log_store.dart';
 import '../../data/services/settings_store.dart';
+import '../../data/services/settings_tabs.dart';
 import '../../data/services/update_service.dart';
 import '../../data/services/window_service.dart';
 import '../dialogs/update_dialog.dart';
@@ -15,17 +17,80 @@ import '../widgets/setting_group_card.dart';
 import 'game_manage_page.dart';
 import 'java_manage_page.dart';
 
-class SettingsPage extends StatelessWidget {
+class SettingsPage extends StatefulWidget {
  const SettingsPage({super.key});
+
+ @override
+ State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> with SingleTickerProviderStateMixin {
+ /// 分区切换后用于回到顶部。
+ ///
+ /// 这里刻意不给 ListView 加 key：换 key 会让整棵列表连同滚动视口一起重建，
+ /// Windows 上无障碍树跟着重建，偶发触发引擎崩溃。用 controller 复位更稳。
+ final ScrollController _scroll = ScrollController();
+
+ /// 分区切换过渡：新分区淡入 + 轻微上移
+ late final AnimationController _anim = AnimationController(
+ vsync: this,
+ duration: const Duration(milliseconds: 210),
+ value: 1,
+ );
+ late final Animation<double> _fade = Tween<double>(begin: 0.15, end: 1).animate(
+ CurvedAnimation(parent: _anim, curve: Curves.easeOut),
+ );
+ late final Animation<Offset> _slide = Tween<Offset>(
+ begin: const Offset(0, 0.012),
+ end: Offset.zero,
+ ).animate(CurvedAnimation(parent: _anim, curve: Curves.easeOutCubic));
+
+ SettingsTabs? _tabs;
+
+ @override
+ void didChangeDependencies() {
+ super.didChangeDependencies();
+ final tabs = context.read<SettingsTabs>();
+ if (!identical(tabs, _tabs)) {
+ _tabs?.removeListener(_onSectionChanged);
+ _tabs = tabs;
+ _tabs!.addListener(_onSectionChanged);
+ }
+ }
+
+ void _onSectionChanged() {
+ if (!mounted) return;
+ _anim.forward(from: 0);
+ WidgetsBinding.instance.addPostFrameCallback((_) {
+ if (_scroll.hasClients) _scroll.jumpTo(0);
+ });
+ }
+
+ @override
+ void dispose() {
+ _tabs?.removeListener(_onSectionChanged);
+ _anim.dispose();
+ _scroll.dispose();
+ super.dispose();
+ }
 
  @override
  Widget build(BuildContext context) {
  final s = context.watch<LauncherSettings>();
+ final section = settingsSectionOf(context.watch<SettingsTabs>().section);
  return Container(
  decoration: AjplTheme.backgroundDecoration(),
  child: SafeArea(
+ child: FadeTransition(
+ opacity: _fade,
+ child: SlideTransition(
+ position: _slide,
  child: ListView(
+ controller: _scroll,
  padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+ children: [
+ Row(
+ crossAxisAlignment: CrossAxisAlignment.center,
  children: [
  const Text(
  '设置',
@@ -37,20 +102,72 @@ class SettingsPage extends StatelessWidget {
  letterSpacing: 1.4,
  ),
  ),
- const SizedBox(height: 16),
- _ManageGroup(settings: s),
- _PersonalizeGroup(settings: s),
- _JvmGroup(settings: s),
- const _MemoryMonitor(),
- _DownloadGroup(settings: s),
- _ResourceGroup(settings: s),
- const _UpdateGroup(),
- const SizedBox(height: 8),
- const _DangerZoneTile(),
+ const SizedBox(width: 10),
+ // 当前分区胶囊，让用户明确自己在哪一页
+ Container(
+ padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+ decoration: BoxDecoration(
+ color: AjplColors.amethyst.withOpacity(0.14),
+ borderRadius: BorderRadius.circular(4),
+ border: Border.all(color: AjplColors.amethyst.withOpacity(0.45)),
+ ),
+ child: Row(
+ mainAxisSize: MainAxisSize.min,
+ children: [
+ Icon(section.icon, size: 11, color: AjplColors.amethystBright),
+ const SizedBox(width: 4),
+ Text(
+ section.label,
+ style: const TextStyle(
+ color: AjplColors.amethystBright,
+ fontSize: 10.5,
+ fontWeight: FontWeight.w700,
+ letterSpacing: 0.6,
+ ),
+ ),
  ],
  ),
  ),
+ ],
+ ),
+ const SizedBox(height: 5),
+ Text(
+ section.hint,
+ style: const TextStyle(color: AjplColors.textMuted, fontSize: 11),
+ ),
+ const SizedBox(height: 16),
+ ..._groupsFor(section.type, s),
+ ],
+ ),
+ ),
+ ),
+ ),
  );
+ }
+
+ /// 各分区包含的设置组。通用偏 Minecraft，个性化偏启动器外观/行为，
+ /// 其他放 JVM 与本地数据这类偏底层的项。
+ List<Widget> _groupsFor(String type, LauncherSettings s) {
+ switch (type) {
+ case 'general':
+ return <Widget>[
+ _ManageGroup(settings: s),
+ _DownloadGroup(settings: s),
+ _ResourceGroup(settings: s),
+ ];
+ case 'personalize':
+ return <Widget>[
+ _PersonalizeGroup(settings: s),
+ const _UpdateGroup(),
+ ];
+ default:
+ return <Widget>[
+ _JvmGroup(settings: s),
+ const _MemoryMonitor(),
+ const SizedBox(height: 8),
+ const _DangerZoneTile(),
+ ];
+ }
  }
 }
 

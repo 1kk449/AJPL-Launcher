@@ -31,7 +31,7 @@ class UpdateService {
   static const String betaPrefKey = 'check_beta_update';
 
   /// PackageInfo 读取失败时的兜底版本，需与 pubspec.yaml 的 version 保持一致。
-  static const String _fallbackVersion = '1.0.2-beta';
+  static const String _fallbackVersion = '1.0.3-beta';
 
   /// 当前启动器版本，形如 `0.1.0`（与 tag 去掉 v 前缀后一致）。
   Future<String> localVersion() async {

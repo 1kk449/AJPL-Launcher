@@ -8,6 +8,8 @@ import 'core/ajpl_paths.dart';
 import 'core/ajpl_theme.dart';
 import 'data/services/account_store.dart';
 import 'data/services/crash_guard.dart';
+import 'data/services/download_tabs.dart';
+import 'data/services/settings_tabs.dart';
 import 'data/services/instance_store.dart';
 import 'data/services/shell_tabs.dart';
 import 'data/services/launcher_service.dart';
@@ -104,6 +106,8 @@ class _AjplBootstrapState extends State<_AjplBootstrap> with WidgetsBindingObser
  }),
  ChangeNotifierProvider<InstanceStore>(create: (ctx) => InstanceStore()),
  ChangeNotifierProvider<ShellTabs>(create: (_) => ShellTabs()),
+ ChangeNotifierProvider<DownloadTabs>(create: (_) => DownloadTabs()),
+ChangeNotifierProvider<SettingsTabs>(create: (_) => SettingsTabs()),
  ChangeNotifierProvider<LogStore>(create: (_) => LogStore()..initSession()),
  ChangeNotifierProvider<SkinStore>(
  create: (ctx) => SkinStore(ctx.read<LogStore>()),
