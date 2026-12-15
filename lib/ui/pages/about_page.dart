@@ -58,7 +58,7 @@ class AboutPage extends StatelessWidget {
  ),
  const SizedBox(height: 8),
  const Text(
- 'v1.0.3-beta',
+ 'v1.0.4-beta',
  style: TextStyle(color: AjplColors.textMuted, fontSize: 11),
  ),
  const SizedBox(height: 32),

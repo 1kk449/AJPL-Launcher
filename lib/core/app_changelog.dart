@@ -5,7 +5,7 @@
 library;
 
 /// 当前版本号（不含 v 前缀）
-const String appVersion = '1.0.3-beta';
+const String appVersion = '1.0.4-beta';
 
 /// 官网地址，首页「前往官网」按钮使用
 const String officialSite = 'https://ajpl.ccwu.cc';
@@ -25,6 +25,17 @@ class ChangelogEntry {
 
 /// 更新日志，最新版本放最前面
 const List<ChangelogEntry> appChangelog = <ChangelogEntry>[
+  ChangelogEntry(
+    version: '1.0.4-beta',
+    date: '2026-12-14',
+    items: <String>[
+      '设置 → Java 管理新增「Java 下载」区块，可直接查看各版本 JDK 安装状态并下载',
+      '首次启动新增引导：没有账号时提示创建账号，并检查本机 Java 运行时',
+      '原版下载不再支持 1.7.3-1.8.9，下载前会校验版本目录是否已存在',
+      'Java 运行时探测改为并发，5 个版本 1 秒内出结果',
+      '修复引导弹窗与后台更新检查抢焦点导致的引擎崩溃',
+    ],
+  ),
   ChangelogEntry(
     version: '1.0.3-beta',
     date: '2026-12-13',

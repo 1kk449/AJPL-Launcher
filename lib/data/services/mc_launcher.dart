@@ -143,16 +143,29 @@ class McLauncher {
  }
  _log.info('实际 Java 版本: $actualJavaMajor');
  _log.info('使用 Java: $java');
- final nativesDir = Directory('${mcDir.path}\\bin\\${instance.version}-natives');
- _log.info('正在提取 natives 到: ${nativesDir.path}');
- if (nativesDir.existsSync()) {
+ // natives 目录：优先复用已经解压好的（例如 PCL 下载的版本自带 <版本>-natives），
+ // 复用时不改动用户已有文件，也不重新解压；没有可用目录才自己从 jar 解压。
+ final nativesPick = _locateOrCreateNativesDir(mcDir, verDir, instance.version);
+ final nativesDir = nativesPick.dir;
+ _log.info('Natives 目录: ${nativesDir.path} (${nativesPick.reused ? '复用' : '新建'})');
+ var nativeJars = <String>[];
+ if (!nativesPick.reused) {
+ nativeJars = await _extractNatives(merged, mcDir.path, nativesDir);
+ }
+ try {
+ _verifyNativesExtracted(nativesDir.path, merged: merged);
+ } catch (e) {
+ if (!nativesPick.reused) rethrow;
+ // 复用的目录不完整（比如只解压了一半），清空后自己重来一次
+ _log.warn('[Natives] 复用的目录校验失败，改为自行解压: $e');
  try {
  nativesDir.deleteSync(recursive: true);
  } catch (_) {}
- }
  nativesDir.createSync(recursive: true);
- final nativePaths = await _extractNatives(merged, mcDir.path, nativesDir);
- _verifyNativesExtracted(nativesDir.path);
+ nativeJars = await _extractNatives(merged, mcDir.path, nativesDir);
+ _verifyNativesExtracted(nativesDir.path, merged: merged);
+ }
+ _log.debug('[Natives] 本次从 ${nativeJars.length} 个 jar 解压');
  final classpath = _buildClasspath(merged, mcDir.path, verDir.path, instance.version);
  final cpCount = classpath.split(';').where((e) => e.isNotEmpty).length;
  _log.info('Classpath 共 $cpCount 项');
@@ -161,9 +174,15 @@ class McLauncher {
  final gameArgsRaw = args?['game'] as List<dynamic>? ?? const [];
  List<dynamic> legacyArgs = const [];
  if (args == null) {
- final legacyStr = merged['minecraftArgs'] as String?;
- if (legacyStr != null) {
- legacyArgs = legacyStr.split(' ');
+ // 1.12.2 及更早用的是旧字段 minecraftArguments（不是 minecraftArgs），
+ // 取错字段会导致启动参数全空、进程起来就退出。
+ final legacyStr = (merged['minecraftArguments'] ?? merged['minecraftArgs']) as String?;
+ if (legacyStr != null && legacyStr.trim().isNotEmpty) {
+ legacyArgs = legacyStr
+ .split(' ')
+ .where((e) => e.isNotEmpty)
+ .toList();
+ _log.debug('[Args] 旧格式 minecraftArguments, 共 ${legacyArgs.length} 段');
  }
  }
 
@@ -239,7 +258,12 @@ class McLauncher {
 
  final jvmArgs = _resolveArgs(jvmArgsRaw, vars, features, sysArch);
  var gameArgs = _resolveArgs(gameArgsRaw.isEmpty ? legacyArgs : gameArgsRaw, vars, features, sysArch);
- if (account.type != AccountType.microsoft && !skinInjected) {
+ // --authServerType 只有 1.16+ 的启动参数体系认识，旧版（1.12.2 等）
+// 会把它当未知参数忽略并打一条 "Completely ignored arguments" 警告，
+// 所以只在新格式版本上追加。
+ if (args != null &&
+ account.type != AccountType.microsoft &&
+ !skinInjected) {
  gameArgs = <String>[
  ...gameArgs,
  '--authServerType',
@@ -260,6 +284,20 @@ class McLauncher {
  '-Djava.library.path=$nativePathJavaStyle',
  '-Dorg.lwjgl.librarypath=$nativePathJavaStyle',
  ];
+ // 与主流启动器对齐的兼容开关：
+ // - fml.* 两条是 1.7~1.12 的 Forge 需要的，否则会因证书/补丁校验直接崩
+ // - allowAmbiguousCommands 让老版本 Java 能接受未加引号的参数
+ // - log4j2 关闭 lookup，规避 Log4Shell，老版本整合包经常依赖
+ // - 输出统一 UTF-8，避免中文日志乱码
+ final compatArgs = <String>[
+ '-XX:-OmitStackTraceInFastThrow',
+ '-Djdk.lang.Process.allowAmbiguousCommands=True',
+ '-Dfml.ignoreInvalidMinecraftCertificates=True',
+ '-Dfml.ignorePatchDiscrepancies=True',
+ '-Dlog4j2.formatMsgNoLookups=true',
+ '-Dstdout.encoding=utf-8',
+ '-Dstderr.encoding=utf-8',
+ ];
  final jvmModuleArgs = <String>[];
  if (actualJavaMajor >= 9) {
  jvmModuleArgs.addAll(<String>[
@@ -274,13 +312,22 @@ class McLauncher {
  if (skinPrefetchArg != null) skinPrefetchArg,
  ];
 
+ // 新版 json 的 arguments.jvm 里自带 "-cp ${classpath}"，
+ // 旧版（1.6~1.12.2）没有 arguments 字段，必须自己补 -cp，否则找不到主类。
+ final hasClasspathArg = jvmArgs.any((a) => a == '-cp' || a == '-classpath');
+ final classpathArgs = <String>[
+ if (!hasClasspathArg) ...['-cp', classpath],
+ ];
+
  final fullArgs = <String>[
  ...jvmModuleArgs,
  ...memArgs,
  ...nativeArgs,
+ ...compatArgs,
  ...skinArgs,
  ...customJvmList,
  ...jvmArgs,
+ ...classpathArgs,
  mainClass,
  ...gameArgs,
  ];
@@ -361,6 +408,102 @@ class McLauncher {
  '未找到该版本所需的 Java 运行时, 需要 Java $requireMajor.\n'
  '请打开"Java 管理"页面扫描安装 Java, 或手动在设置里指定 Java 路径',
  );
+ }
+ /// 找一个已经解压好的 natives 目录复用；找不到就新建 <版本目录>\<版本>-natives。
+ ///
+ /// 顺序贴近常见启动器的习惯：版本目录内 → versions\<版本>\<版本>-natives（PCL 用这个）
+ /// → 老版本的 bin\<版本>-natives。复用时不删除已有文件。
+ ({Directory dir, bool reused}) _locateOrCreateNativesDir(
+ Directory mcDir,
+ Directory verDir,
+ String version,
+ ) {
+ final candidates = <String>[
+ '${verDir.path}\\$version-natives',
+ '${mcDir.path}\\versions\\$version\\$version-natives',
+ '${mcDir.path}\\bin\\$version-natives',
+ ];
+ for (final p in candidates) {
+ final d = Directory(p);
+ if (d.existsSync() && _hasUsableNatives(d)) {
+ _log.info('[Natives] 复用已解压目录: $p');
+ return (dir: d, reused: true);
+ }
+ }
+ // 兜底：版本目录里任意 *-natives 子目录（PCL 有时候按 version json 的 id 命名）
+ try {
+ for (final e in verDir.listSync(followLinks: false)) {
+ if (e is! Directory) continue;
+ final name = e.path.replaceAll('\\', '/').split('/').last.toLowerCase();
+ if (name.endsWith('-natives') && _hasUsableNatives(e)) {
+ _log.info('[Natives] 复用版本目录内的 natives: ${e.path}');
+ return (dir: e, reused: true);
+ }
+ }
+ } catch (e) {
+ _log.warn('[Natives] 扫描版本目录失败: $e');
+ }
+ final target = Directory(candidates.first);
+ if (target.existsSync()) {
+ try {
+ target.deleteSync(recursive: true);
+ } catch (e) {
+ _log.warn('[Natives] 清理旧目录失败: $e');
+ }
+ }
+ target.createSync(recursive: true);
+ return (dir: target, reused: false);
+ }
+ /// 目录内是否已经有可用的 native dll，避免把空目录当成可用
+ bool _hasUsableNatives(Directory dir) {
+ try {
+ return dir.listSync(recursive: true, followLinks: false).whereType<File>().any((f) {
+ final n = f.path.toLowerCase();
+ if (!n.endsWith('.dll')) return false;
+ return n.contains('lwjgl') ||
+ n.contains('openal') ||
+ n.contains('jinput') ||
+ n.contains('jemalloc') ||
+ n.contains('glfw');
+ });
+ } catch (_) {
+ return false;
+ }
+ }
+ /// 在 libraries 里按 group/artifact/version 扫一遍，兜底找 natives jar。
+ ///
+ /// PCL 生成的 version.json 经常不带 downloads.classifiers，甚至没有 downloads，
+ /// 只靠 json 里的路径会判成"jar 不存在"，这里直接看磁盘上的实际文件。
+ String? _scanNativeJarInLibraries(Map<String, dynamic> lib, String mcDir) {
+ final parts = (lib['name'] as String).split(':');
+ if (parts.length < 3) return null;
+ final group = parts[0].replaceAll('.', '\\');
+ final artifactId = parts[1];
+ final ver = parts[2];
+ final dir = Directory('$mcDir\\libraries\\$group\\$artifactId\\$ver');
+ if (!dir.existsSync()) return null;
+ try {
+ final jars = dir
+ .listSync()
+ .whereType<File>()
+ .where((f) => f.path.toLowerCase().endsWith('.jar'))
+ .where((f) {
+ final name = f.path.replaceAll('\\', '/').split('/').last.toLowerCase();
+ if (!name.contains('natives-windows') && !name.contains('native-windows')) {
+ return false;
+ }
+ // 64 位系统不要 32 位的 natives
+ if (name.contains('x86') && !name.contains('x86_64')) return false;
+ return true;
+ })
+ .toList();
+ if (jars.isEmpty) return null;
+ _log.info('[NativePath] 扫描到磁盘上的 native jar: ${jars.first.path}');
+ return jars.first.path;
+ } catch (e) {
+ _log.warn('[NativePath] 扫描 libraries 失败: $e');
+ return null;
+ }
  }
  bool _isNativeLibrary(Map<String, dynamic> lib) {
  final name = lib['name'] as String;
@@ -491,10 +634,18 @@ class McLauncher {
  continue;
  }
 
- final nativeJarPath = _getNativeJarPath(libMap, mcDir);
+ var nativeJarPath = _getNativeJarPath(libMap, mcDir);
+ // json 推出来的路径不存在时（PCL 生成的版本很常见），回退扫磁盘
+ if (nativeJarPath == null || !File(nativeJarPath).existsSync()) {
+ final scanned = _scanNativeJarInLibraries(libMap, mcDir);
+ if (scanned != null) {
+ _log.info('[Natives] 改用磁盘上找到的 jar: ${libMap['name']}');
+ nativeJarPath = scanned;
+ }
+ }
  if (nativeJarPath == null) continue;
  if (!File(nativeJarPath).existsSync()) {
- _log.debug('Native jar 不存在, 跳过: ${libMap['name']} ($nativeJarPath)');
+ _log.warn('Native jar 不存在, 跳过: ${libMap['name']} ($nativeJarPath)');
  continue;
  }
 
@@ -792,22 +943,17 @@ Write-Output "EXTRACTED_COUNT=$count"
  'version_type': verJson['type'] as String? ?? 'release',
  'natives_directory': nativesDir,
  'launcher_name': 'AJPL',
- 'launcher_version': '1.0.3-beta',
+ 'launcher_version': '1.0.4-beta',
  'classpath': classpath,
  'resolution_width': '854',
  'resolution_height': '480',
  };
  }
- void _verifyNativesExtracted(String nativesPath) {
+ void _verifyNativesExtracted(
+ String nativesPath, {
+ required Map<String, dynamic> merged,
+ }) {
  final dir = Directory(nativesPath);
- final expected = [
- 'lwjgl.dll',
- 'lwjgl_opengl.dll',
- 'lwjgl_stb.dll',
- 'jemalloc.dll',
- ];
- const optional = ['lwjgl_tinyfd.dll'];
-
  if (!dir.existsSync()) {
  _log.error('[Natives校验] natives 目录根本不存在: $nativesPath');
  throw Exception('Natives解压失败, 目标目录不存在, 启动终止');
@@ -831,38 +977,56 @@ Write-Output "EXTRACTED_COUNT=$count"
  throw Exception('Natives解压失败, 目标目录未生成 dll 文件, 启动终止');
  }
 
- final missing = <String>[];
- for (final dll in expected) {
- if (!foundDlls.any((p) => p.endsWith('\\$dll') || p.endsWith('/$dll'))) {
- missing.add(dll);
- }
- }
+ // 老版本（1.12.2 及更早）走 LWJGL 2，只有 lwjgl.dll / lwjgl64.dll，
+ // 没有 lwjgl_opengl.dll、lwjgl_stb.dll、jemalloc.dll 这些 LWJGL 3 的文件，
+ // 所以期望清单必须按实际使用的 lwjgl 版本判断，不能写死。
+ final isLwjgl2 = _usesLwjgl2(merged);
+ _log.info('[Natives校验] 运行时: ${isLwjgl2 ? 'LWJGL 2' : 'LWJGL 3'}');
 
- final missingOptional = <String>[];
- for (final dll in optional) {
- if (!foundDlls.any((p) => p.endsWith('\\$dll') || p.endsWith('/$dll'))) {
- missingOptional.add(dll);
+ bool hasAny(List<String> names) => foundDlls.any(
+ (p) => names.any((n) => p.endsWith('\\$n') || p.endsWith('/$n')),
+ );
+
+ final missing = <String>[];
+ if (!hasAny(const ['lwjgl.dll', 'lwjgl64.dll'])) {
+ missing.add('lwjgl.dll');
  }
+ if (!isLwjgl2 && !hasAny(const ['lwjgl_opengl.dll'])) {
+ missing.add('lwjgl_opengl.dll');
  }
 
  if (missing.isNotEmpty) {
  _log.error('[Natives校验] 关键 DLL 缺失: ${missing.join(', ')}');
- _log.error('[Natives校验] 磁盘已有 dll:');
- for (final p in foundDlls) {
- _log.error('[Natives校验] ${p.replaceAll('\\', '/').split('/').last}');
- }
  throw Exception(
  'Natives解压失败, 缺少关键运行时文件: ${missing.join(', ')}\n'
- '请确认 lwjgl 版本与 Minecraft 版本匹配, 或重新下载游戏版本',
+ '该版本目录下的 lwjgl native jar 可能没有下载完整，'
+ '请在版本库重新下载该版本，或先用其他启动器启动一次让它补齐文件',
  );
  }
 
- if (missingOptional.isNotEmpty) {
- _log.debug('[Natives校验] 可选 DLL 缺失 (不影响启动): ${missingOptional.join(', ')}');
+ // 这些只在部分 LWJGL3 版本里出现，缺了不拦启动
+ final optionalMissing = <String>[
+ if (!hasAny(const ['lwjgl_stb.dll'])) 'lwjgl_stb.dll',
+ if (!hasAny(const ['jemalloc.dll'])) 'jemalloc.dll',
+ if (!hasAny(const ['lwjgl_tinyfd.dll'])) 'lwjgl_tinyfd.dll',
+ ];
+ if (optionalMissing.isNotEmpty) {
+ _log.debug('[Natives校验] 可选 DLL 缺失 (不影响启动): ${optionalMissing.join(', ')}');
  }
 
  _log.info('[Natives校验] 关键 DLL 全部到位 (共 ${foundDlls.length} 个文件)');
  }
+
+/// 版本是否使用 LWJGL 2（1.12.2 及更早）
+bool _usesLwjgl2(Map<String, dynamic> merged) {
+ final libs = merged['libraries'] as List<dynamic>? ?? const <dynamic>[];
+ for (final raw in libs) {
+ if (raw is! Map<String, dynamic>) continue;
+ final name = raw['name'] as String? ?? '';
+ if (name.startsWith('org.lwjgl.lwjgl:')) return true;
+ }
+ return false;
+}
 }
 
 class LaunchProcess {

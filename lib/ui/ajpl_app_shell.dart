@@ -12,6 +12,7 @@ import '../data/services/settings_tabs.dart';
 import '../data/services/shell_tabs.dart';
 import '../data/services/update_service.dart';
 import 'dialogs/crash_report_dialog.dart';
+import 'dialogs/first_run_dialog.dart';
 import 'dialogs/update_dialog.dart';
 import 'pages/download_page.dart';
 import 'pages/home_page.dart';
@@ -65,6 +66,21 @@ class _AjplAppShellState extends State<AjplAppShell> with SingleTickerProviderSt
  );
  }
  });
+ // 首次使用引导：没有账号且从没弹过 → 欢迎弹窗 → Java 运行时列表。
+ // 崩溃提示优先，有崩溃报告时这轮先不弹，等下次启动再说。
+ _runStartupTasks();
+ }
+ 
+ /// 启动后的串行动作。
+ ///
+ /// 引导弹窗和「发现新版本」弹窗都要抢焦点，Windows 下两个弹窗同时
+ /// 出现会让 flutter_windows 在无障碍树重建时 0xc0000409 崩溃，
+ /// 所以这里排队执行：引导收掉之后才检查更新。
+ Future<void> _runStartupTasks() async {
+ if (widget.lastCrashReport == null) {
+ await showFirstRunGuideIfNeeded(context);
+ }
+ if (!mounted) return;
  _checkUpdateSilently();
  }
 

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/ajpl_colors.dart';
+import '../../core/version_rules.dart';
 import '../../data/services/instance_store.dart';
 import '../../data/services/settings_store.dart';
 import '../../data/services/vanilla_service.dart';
@@ -274,7 +275,9 @@ class _VanillaPanelState extends State<VanillaPanel> {
             '${v.releaseTime!.month.toString().padLeft(2, '0')}-'
             '${v.releaseTime!.day.toString().padLeft(2, '0')}';
     return InkWell(
-      onTap: installed ? null : () => _install(v),
+      // 已安装的版本也保留按钮：点下去会提示「已存在同名版本」，
+      // 而不是把按钮藏起来让人以为没法装。
+      onTap: () => _install(v),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 11, 14, 11),
         child: Row(
@@ -295,14 +298,7 @@ class _VanillaPanelState extends State<VanillaPanel> {
             Text(date,
                 style: const TextStyle(color: AjplColors.textMuted, fontSize: 11)),
             const Spacer(),
-            if (installed)
-              const Text('已安装',
-                  style: TextStyle(
-                      color: AjplColors.statusOk,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600))
-            else
-              _installButton(),
+            _installButton(),
           ],
         ),
       ),
@@ -331,7 +327,7 @@ class _VanillaPanelState extends State<VanillaPanel> {
         gradient: AjplColors.amethystButtonGradient,
         borderRadius: BorderRadius.circular(5),
       ),
-      child: const Text('安装',
+      child: const Text('下载',
           style: TextStyle(
               color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700)),
     );
@@ -370,6 +366,26 @@ class _VanillaPanelState extends State<VanillaPanel> {
   }
 
   Future<void> _install(VanillaVersion v) async {
+    // 1.7.3 ~ 1.8.9：参数体系没兼容，直接不给下载
+    if (isUnsupportedLegacyVersion(v.id)) {
+      await _notice(
+        title: '${v.id} 暂不支持下载',
+        message: unsupportedLegacyMessage,
+      );
+      return;
+    }
+
+    // 同名版本目录已存在：不允许重复下载，避免把已有存档/配置覆盖掉
+    final targetDir = Directory('$_mcDir\\versions\\${v.id}');
+    if (targetDir.existsSync()) {
+      await _notice(
+        title: '已存在同名版本',
+        message: '目录 $_mcDir\\versions\\${v.id} 已经存在。\n'
+            '不能重复下载同名版本。如需重装，请先到版本库删除这个版本。',
+      );
+      return;
+    }
+
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -382,7 +398,7 @@ class _VanillaPanelState extends State<VanillaPanel> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('将安装到 .minecraft\\versions\\${v.id}',
+            Text('将安装到 $_mcDir\\versions\\${v.id}',
                 style: const TextStyle(color: AjplColors.textMuted, fontSize: 11.5)),
             const SizedBox(height: 8),
             Text('下载源：${context.read<LauncherSettings>().downloadSource}',
@@ -454,6 +470,15 @@ class _VanillaPanelState extends State<VanillaPanel> {
         ),
       );
     }
+  }
+
+  /// 统一的提示弹窗（不支持下载 / 已存在同名版本）
+  Future<void> _notice({required String title, required String message}) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => _NoticeDialog(title: title, message: message),
+    );
   }
 }
 
@@ -577,6 +602,49 @@ class _InstallDialog extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+/// 简单提示弹窗：标题 + 正文 + 知道了
+class _NoticeDialog extends StatelessWidget {
+  const _NoticeDialog({required this.title, required this.message});
+
+  final String title;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: AjplColors.bgSurface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(6),
+        side: const BorderSide(color: AjplColors.borderStrong),
+      ),
+      title: Text(
+        title,
+        style: const TextStyle(
+          color: AjplColors.textPrimary,
+          fontSize: 14,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      content: Text(
+        message,
+        style: const TextStyle(
+          color: AjplColors.textSecondary,
+          fontSize: 12,
+          height: 1.7,
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text(
+            '知道了',
+            style: TextStyle(color: AjplColors.amethystBright, fontSize: 12),
+          ),
+        ),
+      ],
     );
   }
 }

@@ -8,6 +8,7 @@ import '../../core/ajpl_colors.dart';
 import '../../core/ajpl_theme.dart';
 import '../../data/services/log_store.dart';
 import '../../data/services/settings_store.dart';
+import '../dialogs/first_run_dialog.dart';
 import '../widgets/amethyst_logo.dart';
 class JavaManagePage extends StatefulWidget {
  const JavaManagePage({super.key});
@@ -341,6 +342,61 @@ class _JavaManagePageState extends State<JavaManagePage> {
  settings.setJavaPath('');
  }
  },
+ ),
+ const SizedBox(height: 14),
+ // Java 下载区：复用首次引导里的运行时列表弹窗
+ Container(
+ padding: const EdgeInsets.all(14),
+ decoration: BoxDecoration(
+ color: AjplColors.amethyst.withOpacity(0.07),
+ borderRadius: BorderRadius.circular(12),
+ border: Border.all(color: AjplColors.amethyst.withOpacity(0.25)),
+ ),
+ child: Column(
+ crossAxisAlignment: CrossAxisAlignment.start,
+ children: [
+ Row(
+ children: const [
+ Icon(Icons.download_rounded,
+ color: AjplColors.amethystBright, size: 16),
+ SizedBox(width: 6),
+ Text(
+ 'Java 下载',
+ style: TextStyle(
+ color: AjplColors.textSecondary,
+ fontSize: 12,
+ fontWeight: FontWeight.w600,
+ ),
+ ),
+ ],
+ ),
+ const SizedBox(height: 8),
+ const Text(
+ '缺哪个版本就下哪个：点开列表会显示 JDK 8 / 17 / 21 / 25 / 26 的安装状态，未安装的可直接下载。',
+ style: TextStyle(color: AjplColors.textMuted, fontSize: 11, height: 1.6),
+ ),
+ const SizedBox(height: 12),
+ SizedBox(
+ width: double.infinity,
+ child: ElevatedButton.icon(
+ onPressed: () => showDialog<void>(
+ context: context,
+ builder: (_) => const FirstRunGuideDialog(startAtJava: true),
+ ),
+ icon: const Icon(Icons.cloud_download_rounded, size: 18),
+ label: const Text('打开 Java 下载'),
+ style: ElevatedButton.styleFrom(
+ foregroundColor: Colors.white,
+ backgroundColor: AjplColors.amethyst,
+ shape: RoundedRectangleBorder(
+ borderRadius: BorderRadius.circular(12),
+ ),
+ padding: const EdgeInsets.symmetric(vertical: 13),
+ ),
+ ),
+ ),
+ ],
+ ),
  ),
  const SizedBox(height: 14),
  SizedBox(
