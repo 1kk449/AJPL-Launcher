@@ -85,7 +85,7 @@ class AjplDrawer extends StatelessWidget {
  _DrawerTile(
  icon: Icons.info_outline_rounded,
  title: '关于',
- subtitle: 'AJPL v1.0.4-beta',
+ subtitle: 'AJPL v1.0.5-beta',
  onTap: () => _showAbout(context),
  ),
  ],

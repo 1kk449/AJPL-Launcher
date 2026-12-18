@@ -943,7 +943,7 @@ Write-Output "EXTRACTED_COUNT=$count"
  'version_type': verJson['type'] as String? ?? 'release',
  'natives_directory': nativesDir,
  'launcher_name': 'AJPL',
- 'launcher_version': '1.0.4-beta',
+ 'launcher_version': '1.0.5-beta',
  'classpath': classpath,
  'resolution_width': '854',
  'resolution_height': '480',

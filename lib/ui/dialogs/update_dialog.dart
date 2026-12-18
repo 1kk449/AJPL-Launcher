@@ -4,6 +4,9 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/ajpl_colors.dart';
 import '../../data/models/update_version.dart';
 
+/// Gitee 镜像的 Releases 页面，GitHub 打不开时用户可以从这里手动取包。
+const String giteeReleasesPage = 'https://gitee.com/kk1449/ajpl-launcher/releases';
+
 /// 有新版本时弹出的更新窗口。
 Future<void> showUpdateDialog(BuildContext context, GithubRelease release) {
   return showDialog<void>(
@@ -169,6 +172,18 @@ class UpdateDialog extends StatelessWidget {
             style: TextStyle(color: AjplColors.textSecondary),
           ),
         ),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AjplColors.lavender,
+            side: BorderSide(color: AjplColors.amethyst.withOpacity(0.45)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          onPressed: () => _openGitee(context),
+          icon: const Icon(Icons.cloud_outlined, size: 16),
+          label: const Text('Gitee 下载'),
+        ),
         ElevatedButton.icon(
           style: ElevatedButton.styleFrom(
             backgroundColor: AjplColors.amethyst,
@@ -196,6 +211,20 @@ class UpdateDialog extends StatelessWidget {
       if (!ok) _toast(context, '无法打开浏览器，请手动访问下载地址');
     } catch (_) {
       _toast(context, '无法打开浏览器，请手动访问下载地址');
+    }
+  }
+
+  Future<void> _openGitee(BuildContext context) async {
+    final uri = Uri.tryParse(giteeReleasesPage);
+    if (uri == null) {
+      _toast(context, 'Gitee 地址无效');
+      return;
+    }
+    try {
+      final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!ok) _toast(context, '无法打开浏览器，请手动访问 $giteeReleasesPage');
+    } catch (_) {
+      _toast(context, '无法打开浏览器，请手动访问 $giteeReleasesPage');
     }
   }
 

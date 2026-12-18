@@ -250,7 +250,7 @@ class _HomeChangelog extends StatelessWidget {
   }
 }
 
-/// 版本号徽标，例如 v1.0.4-beta
+/// 版本号徽标，例如 v1.0.5-beta
 class _VersionBadge extends StatelessWidget {
   const _VersionBadge({required this.version});
 
